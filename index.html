@@ -336,6 +336,16 @@
                         <input type="date" id="tglMulai" onchange="hitungUlangLaporan()"> s/d 
                         <input type="date" id="tglSelesai" onchange="hitungUlangLaporan()">
                     </div>
+                    
+                    <div style="margin-left: auto; display: flex; align-items: center; gap: 10px; border-left: 2px solid #e2e8f0; padding-left: 15px;">
+                        <strong>Pilih Kasir:</strong>
+                        <select id="filterKasirLaporan" class="sort-dropdown" onchange="hitungUlangLaporan()" style="padding: 6px 12px; font-size: 13px; font-weight: bold;">
+                            <option value="semua">👥 Semua Kasir</option>
+                            <option value="Admin">Admin</option>
+                            <option value="Fiqih">Fiqih (Kasir 1)</option>
+                            <option value="Kasir 2">Kasir 2</option>
+                        </select>
+                    </div>
                 </div>
 
                 <div class="card-grid">
@@ -577,20 +587,66 @@
                     </div>
                     <div style="flex:1; width:100%;">
                         <h4>Log Keluar Masuk Uang Tunai</h4>
-                        <div class="table-responsive">
-                            <table>
-                                <thead>
-                                    <tr><th>Waktu</th><th>Jenis</th><th>Nominal</th><th>Keterangan & Kategori</th><th style="text-align:center;">Aksi</th></tr>
-                                </thead>
-                                <tbody id="tabel-log-aruskas"></tbody>
-                            </table>
-                        </div>
+			<div style="flex:1; width:100%;">
+    				<h4>Log Keluar Masuk Uang Tunai</h4>
+    
+    				<!-- INPUT PENCARIAN BARU -->
+    				<input type="text" id="cariArusKasInput" class="search-input" placeholder="🔍 Cari pengeluaran, kategori, nominal, atau keterangan..." oninput="renderLogArusKas()" style="width: 100%; margin-bottom: 15px;">
+    
+    				<div class="table-responsive">
+        				<table>
+           					<thead>
+                					<tr><th>Waktu</th><th>Jenis</th><th>Nominal</th><th>Keterangan & Kategori</th><th style="text-align:center;">Aksi</th></tr>
+            					</thead>
+            					<tbody id="tabel-log-aruskas"></tbody>
+        				</table>
+    				</div>
+			</div>
                     </div>
                 </div>
             </div>
 
         </div>
     </div>
+
+    <script>
+        let audioCtx = null;
+
+        function playBeep() {
+            // Inisialisasi Audio Context jika belum ada
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            
+            // Resume context jika ter-suspend oleh browser (aturan autoplay browser)
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            // Menggunakan gelombang tipe square agar menyerupai efek tajam scanner kasir/barcode
+            oscillator.type = 'square'; 
+            // Frekuensi ditinggikan agar lebih menyerupai bunyi tit mesin
+            oscillator.frequency.setValueAtTime(1500, audioCtx.currentTime); 
+            
+            // Mengeraskan volume secara signifikan
+            gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime); 
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.1); 
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.1); // Durasi suara 0.1 detik
+        }
+
+        // Event listener yang memantau setiap klik di seluruh halaman
+        document.addEventListener('click', function(event) {
+            playBeep();
+        });
+    </script>
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -723,16 +779,14 @@
             (snap) => {
                 dbProduk = [];
                 let grupUnik = new Set();
-                let namaSet = new Set(); // Set untuk mencatat nama unik agar filter duplikat
+                let namaSet = new Set(); 
                 
                 snap.forEach(d => {
                     let data = d.data();
                     let namaProduk = data.nama ? data.nama.trim() : "";
                     
-                    // Filter: Jangan tampilkan jika tidak ada nama
                     if (!namaProduk) return;
 
-                    // Filter: Jangan tampilkan jika nama duplikat (sudah masuk daftar dbProduk)
                     let namaLower = namaProduk.toLowerCase();
                     if (namaSet.has(namaLower)) return;
                     namaSet.add(namaLower);
@@ -1133,7 +1187,8 @@
                             jenis: "MASUK",
                             nominal: totalAkhir,
                             keterangan: "Penjualan Toko (Pelunasan via Edit) - " + namaPelanggan,
-                            kategori: "Penjualan"
+                            kategori: "Penjualan",
+                            kasir: loggedInUser ? loggedInUser.nama : "Sistem"
                         });
                     }
                 } else {
@@ -1144,7 +1199,8 @@
                             jenis: "MASUK",
                             nominal: totalAkhir,
                             keterangan: "Penjualan Toko - " + namaPelanggan,
-                            kategori: "Penjualan"
+                            kategori: "Penjualan",
+                            kasir: loggedInUser ? loggedInUser.nama : "Sistem"
                         });
                     }
                 }
@@ -1246,7 +1302,8 @@
                         jenis: "MASUK",
                         nominal: total,
                         keterangan: "Pelunasan Hutang - " + pelanggan,
-                        kategori: "Pelunasan Hutang"
+                        kategori: "Pelunasan Hutang",
+                        kasir: loggedInUser ? loggedInUser.nama : "Sistem"
                     });
                     
                     alert("✓ Sukses! Status nota diperbarui menjadi LUNAS dan dana dimasukkan ke Arus Kas.");
@@ -1746,7 +1803,8 @@
                     jenis, 
                     nominal, 
                     keterangan, 
-                    kategori 
+                    kategori,
+                    kasir: loggedInUser ? loggedInUser.nama : "Sistem"
                 };
 
                 if (idEdit) {
@@ -1812,27 +1870,46 @@
             }
         }
 
-        function renderLogArusKas() {
+        window.renderLogArusKas = function() {
             const tbody = document.getElementById("tabel-log-aruskas");
             let kumpulHTML = "";
-            dbArusKas.forEach(k => {
-                let jam = new Date(k.waktu).toLocaleString('id-ID');
-                let badge = k.jenis === "MASUK" ? `<span class="badge-inc">KAS MASUK</span>` : `<span class="badge-dec">KAS KELUAR</span>`;
+            
+            // Logika Menangkap Nilai Pencarian
+            const keyword = document.getElementById("cariArusKasInput")?.value.toLowerCase() || "";
+
+            // Melakukan filter (Pencarian Keterangan dan Kategori)
+            const kasTerfilter = dbArusKas.filter(k => {
+                let ket = (k.keterangan || "").toLowerCase();
+                let kat = (k.kategori || "").toLowerCase();
+                return ket.includes(keyword) || kat.includes(keyword);
+            });
+
+            kasTerfilter.forEach(k => {
+                let dt = new Date(k.waktu);
+                let tgl = `${dt.getDate()}/${dt.getMonth()+1}/${dt.getFullYear()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
                 
-                let displayKet = k.kategori 
-                    ? `<div><span style="font-size:10px; background:#e2e8f0; padding:2px 6px; border-radius:4px; font-weight:bold; color:#475569; margin-bottom:4px; display:inline-block;">🏷️ ${k.kategori}</span><br>${k.keterangan}</div>` 
-                    : k.keterangan;
+                let badgeJenis = k.jenis === "MASUK" 
+                    ? `<span class="badge-inc" style="background:#e0f2fe; color:#0369a1;">Pemasukan</span>` 
+                    : `<span class="badge-dec" style="background:#fef2f2; color:#b91c1c;">Pengeluaran</span>`;
                 
-                let btnEdit = `<button onclick="editArusKas('${k.id}')" style="padding:4px 8px; background:var(--warning-color); color:white; border:none; border-radius:4px; cursor:pointer; font-size:11px; font-weight:bold; margin-right:4px;" title="Edit Kas">✏️</button>`;
-                let btnHapus = `<button onclick="hapusArusKas('${k.id}')" style="padding:4px 8px; background:var(--danger-color); color:white; border:none; border-radius:4px; cursor:pointer; font-size:11px; font-weight:bold;" title="Hapus Kas">🗑️</button>`;
-                    
-                kumpulHTML += `<tr>
-                                <td>${jam}</td>
-                                <td>${badge}</td>
-                                <td style='font-weight:bold;'>Rp ${k.nominal.toLocaleString('id-ID')}</td>
-                                <td>${displayKet}</td>
-                                <td style="text-align:center; white-space:nowrap;">${btnEdit}${btnHapus}</td>
-                               </tr>`;
+                let warnaNominal = k.jenis === "MASUK" ? "var(--primary-color)" : "var(--danger-color)";
+                let tandaNominal = k.jenis === "MASUK" ? "+" : "-";
+
+                kumpulHTML += `
+                    <tr>
+                        <td style="font-size:12px;">${tgl}<br><small style="color:gray;">Kasir: ${k.kasir || '-'}</small></td>
+                        <td>${badgeJenis}</td>
+                        <td style="font-weight:bold; color:${warnaNominal}; white-space:nowrap;">${tandaNominal} Rp ${(k.nominal || 0).toLocaleString('id-ID')}</td>
+                        <td>
+                            <div style="font-weight:bold;">${k.keterangan || '-'}</div>
+                            <div style="font-size:11px; color:#64748b; margin-top:2px;">📁 ${k.kategori || '-'}</div>
+                        </td>
+                        <td style="text-align:center; white-space:nowrap;">
+                            <button onclick="editArusKas('${k.id}')" style="padding:6px 10px; background:var(--warning-color); color:white; border:none; border-radius:4px; font-size:11px; font-weight:bold; cursor:pointer;">✏️ Edit</button>
+                            <button onclick="hapusArusKas('${k.id}')" style="padding:6px 10px; background:var(--danger-color); color:white; border:none; border-radius:4px; font-size:11px; font-weight:bold; cursor:pointer; margin-left:4px;">🗑️ Hapus</button>
+                        </td>
+                    </tr>
+                `;
             });
             tbody.innerHTML = kumpulHTML;
         }
@@ -1929,40 +2006,55 @@
                 bypassDate = true; 
             }
 
+            // AMBIL VALUE FILTER KASIR
+            let filterKasirElemen = document.getElementById("filterKasirLaporan");
+            let filterKasir = filterKasirElemen ? filterKasirElemen.value : "semua";
+
             dbTransaksi.forEach(t => {
                 let tglNota = new Date(t.waktu);
+                let tKasir = t.kasir || "Admin"; 
+                if(tKasir === "Sistem") tKasir = "Admin"; // Fallback ke Admin jika tertulis sistem
+
                 if (bypassDate || (tglNota >= tglMulaiCheck && tglNota <= tglSelesaiCheck)) {
-                    if (t.metode === "Hutang") {
-                        totalHutangBelumBayar += t.total;
-                    } else {
-                        totalOmzetUangMasuk += t.total;
-                        totalLabaUangMasuk += t.laba;
-                    }
-                    
-                    if (t.items && t.items.length > 0) {
-                        t.items.forEach(item => {
-                            let nama = item.nama || "Item Tidak Diketahui";
-                            if (!omzetSummary[nama]) omzetSummary[nama] = { qty: 0, total: 0 };
-                            omzetSummary[nama].qty += item.qty;
-                            omzetSummary[nama].total += (item.qty * item.hargaAktual);
-                        });
+                    // Cek pencocokan kasir
+                    if (filterKasir === "semua" || tKasir === filterKasir) {
+                        if (t.metode === "Hutang") {
+                            totalHutangBelumBayar += t.total;
+                        } else {
+                            totalOmzetUangMasuk += t.total;
+                            totalLabaUangMasuk += t.laba;
+                        }
+                        
+                        if (t.items && t.items.length > 0) {
+                            t.items.forEach(item => {
+                                let nama = item.nama || "Item Tidak Diketahui";
+                                if (!omzetSummary[nama]) omzetSummary[nama] = { qty: 0, total: 0 };
+                                omzetSummary[nama].qty += item.qty;
+                                omzetSummary[nama].total += (item.qty * item.hargaAktual);
+                            });
+                        }
                     }
                 }
             });
 
             dbArusKas.forEach(k => {
                 let tglKas = new Date(k.waktu);
+                let kKasir = k.kasir || "Admin"; 
+                if(kKasir === "Sistem") kKasir = "Admin";
+
                 if (bypassDate || (tglKas >= tglMulaiCheck && tglKas <= tglSelesaiCheck)) {
-                    if (k.jenis === "KELUAR") {
-                        totalPengeluaranToko += k.nominal;
-                        
-                        let kategori = k.kategori || "Lain-lain / Tidak Diketahui";
-                        if (!plotSummary[kategori]) plotSummary[kategori] = { qty: 0, total: 0 };
-                        plotSummary[kategori].qty += 1;
-                        plotSummary[kategori].total += k.nominal;
-                    } 
-                    if (k.jenis === "MASUK" && !k.keterangan.includes("Penjualan Toko") && !k.keterangan.includes("Pelunasan Hutang")) {
-                        totalOmzetUangMasuk += k.nominal;
+                    if (filterKasir === "semua" || kKasir === filterKasir) {
+                        if (k.jenis === "KELUAR") {
+                            totalPengeluaranToko += k.nominal;
+                            
+                            let kategori = k.kategori || "Lain-lain / Tidak Diketahui";
+                            if (!plotSummary[kategori]) plotSummary[kategori] = { qty: 0, total: 0 };
+                            plotSummary[kategori].qty += 1;
+                            plotSummary[kategori].total += k.nominal;
+                        } 
+                        if (k.jenis === "MASUK" && !k.keterangan.includes("Penjualan Toko") && !k.keterangan.includes("Pelunasan Hutang")) {
+                            totalOmzetUangMasuk += k.nominal;
+                        }
                     }
                 }
             });
@@ -1974,13 +2066,11 @@
             document.getElementById("repPengeluaran").innerText = "-Rp " + totalPengeluaranToko.toLocaleString('id-ID');
             document.getElementById("repLaba").innerText = "Rp " + labaBersihTotalCashflow.toLocaleString('id-ID');
             
-            // UPDATE LABEL DI SEBELAH HEADER PLOT
             document.getElementById("titleTotalPengeluaran").innerText = "Total: Rp " + totalPengeluaranToko.toLocaleString('id-ID');
             
             let saldoKas = totalOmzetUangMasuk - totalPengeluaranToko;
             document.getElementById("repSaldoKas").innerText = "Rp " + saldoKas.toLocaleString('id-ID');
 
-            // Format data summary ke array lalu panggil fungsi sortir/render visual
             currentPlotSummary = Object.keys(plotSummary).map(key => ({ nama: key, qty: plotSummary[key].qty, total: plotSummary[key].total }));
             currentOmzetSummary = Object.keys(omzetSummary).map(key => ({ nama: key, qty: omzetSummary[key].qty, total: omzetSummary[key].total }));
             
